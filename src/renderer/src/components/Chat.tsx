@@ -8,6 +8,7 @@ import Canvas from './Canvas'
 
 interface Props {
   model: string
+  config?: any
   onSwitchModel: (model: string) => void
 }
 
@@ -56,7 +57,7 @@ function newId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 }
 
-export default function Chat({ model, onSwitchModel }: Props) {
+export default function Chat({ model, config, onSwitchModel }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => {
     const loaded = loadConversations()
     return loaded.length ? loaded : [newConversation()]
@@ -153,7 +154,8 @@ export default function Chat({ model, onSwitchModel }: Props) {
           messages: history,
           model,
           enableTools: true,
-          mode: conv.mode
+          mode: conv.mode,
+          backendConfig: config
         },
         (chunk: StreamChunk) => {
           if (streamRef.current.abort) return
@@ -242,6 +244,7 @@ export default function Chat({ model, onSwitchModel }: Props) {
             model={model}
             mode={activeConversation.mode}
             canvasOpen={!!activeConversation.canvasOpen}
+            config={config}
             onToggleMode={toggleMode}
             onToggleCanvas={toggleCanvas}
             onSwitchModel={onSwitchModel}
@@ -336,6 +339,7 @@ function Header({
   model,
   mode,
   canvasOpen,
+  config,
   onToggleMode,
   onToggleCanvas,
   onSwitchModel
@@ -343,12 +347,22 @@ function Header({
   model: string
   mode: AgentMode
   canvasOpen: boolean
+  config?: any
   onToggleMode: () => void
   onToggleCanvas: () => void
   onSwitchModel: (model: string) => void
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
+  const [ollamaModels, setOllamaModels] = useState<any[]>([])
+
+  useEffect(() => {
+    if (config?.backend === 'ollama' && config?.ollamaUrl) {
+      window.api.fetchOllamaModels(config.ollamaUrl).then(data => {
+        if (data?.models) setOllamaModels(data.models)
+      }).catch(console.error)
+    }
+  }, [config])
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -362,7 +376,20 @@ function Header({
     return () => document.removeEventListener('mousedown', handleClick)
   }, [pickerOpen])
 
-  const currentLabel = AVAILABLE_MODELS.find((m) => m.name === model)?.label ?? model
+  const isOllama = config?.backend === 'ollama'
+  const currentLabel = isOllama 
+    ? model 
+    : AVAILABLE_MODELS.find((m) => m.name === model)?.label ?? model
+
+  const displayModels = isOllama
+    ? ollamaModels.map(m => ({
+        name: m.name,
+        label: m.name,
+        size: `${(m.size / 1024 / 1024 / 1024).toFixed(1)} GB`,
+        description: '',
+        recommended: false
+      }))
+    : AVAILABLE_MODELS
 
   return (
     <div className="drag flex h-11 shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
@@ -388,11 +415,11 @@ function Header({
             </svg>
           </button>
           {pickerOpen && (
-            <div className="anim-fade-scale absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-white/10 bg-[#1a1a1a] p-1.5 shadow-2xl backdrop-blur-xl">
+            <div className="anim-fade-scale absolute right-0 top-full z-50 mt-1 w-64 max-h-96 overflow-y-auto rounded-xl border border-white/10 bg-[#1a1a1a] p-1.5 shadow-2xl backdrop-blur-xl">
               <div className="mb-1 px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-ink-400">
                 Switch model
               </div>
-              {AVAILABLE_MODELS.map((m) => (
+              {displayModels.map((m) => (
                 <button
                   key={m.name}
                   onClick={() => {

@@ -8,9 +8,9 @@ import type {
 } from '../shared/types'
 
 const api = {
-  startSetup: (model: string): Promise<void> => ipcRenderer.invoke('setup:start', model),
+  startSetup: (model: string, config?: any): Promise<void> => ipcRenderer.invoke('setup:start', { model, config }),
 
-  switchModel: (model: string): Promise<void> => ipcRenderer.invoke('model:switch', model),
+  switchModel: (model: string, config?: any): Promise<void> => ipcRenderer.invoke('model:switch', { model, config }),
 
   checkMLX: (): Promise<{ hasMLX: boolean }> => ipcRenderer.invoke('setup:status'),
 
@@ -21,6 +21,8 @@ const api = {
   },
 
   listLocalModels: (): Promise<string[]> => ipcRenderer.invoke('models:list-local'),
+
+  fetchOllamaModels: (url: string): Promise<any> => ipcRenderer.invoke('ollama:models', url),
 
   sendChat: async (req: ChatRequest, onChunk: (c: StreamChunk) => void): Promise<void> => {
     const { channel } = (await ipcRenderer.invoke('chat:send', req)) as { channel: string }

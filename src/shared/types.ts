@@ -45,6 +45,10 @@ export interface ChatRequest {
   model: string
   enableTools: boolean
   mode: AgentMode
+  backendConfig?: {
+    backend: 'mlx' | 'ollama'
+    ollamaUrl?: string
+  }
 }
 
 export interface WorkspaceInfo {

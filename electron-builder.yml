@@ -15,12 +15,25 @@ mac:
   icon: build/icon.icns
   target:
     - target: dmg
-      arch: [arm64]
+      arch: 
+        - x64
+        - arm64
   category: public.app-category.productivity
   hardenedRuntime: true
   gatekeeperAssess: false
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+linux:
+  icon: build/icons
+  target:
+    - AppImage
+    - deb
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: ${name}-${version}-${arch}.${ext}
 npmRebuild: false
 publish:
   provider: generic

@@ -426,12 +426,21 @@ export interface MLXChatOptions {
   messages: MLXChatMessage[]
   signal?: AbortSignal
   temperature?: number
+  backendConfig?: {
+    backend: 'mlx' | 'ollama'
+    ollamaUrl?: string
+  }
 }
 
 export async function* chatStream(
   opts: MLXChatOptions
 ): AsyncGenerator<{ content?: string; done?: boolean }> {
-  const res = await fetch(`${MLX_URL}/v1/chat/completions`, {
+  let targetUrl = MLX_URL
+  if (opts.backendConfig?.backend === 'ollama' && opts.backendConfig?.ollamaUrl) {
+    targetUrl = opts.backendConfig.ollamaUrl
+  }
+
+  const res = await fetch(`${targetUrl}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({

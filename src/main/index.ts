@@ -7,7 +7,6 @@ import {
   installMLX,
   startServer,
   stopServer,
-  hasModel,
   chatStream,
   listLocalModels,
   type MLXChatMessage
@@ -256,7 +255,8 @@ async function handleChat(req: ChatRequest, channel: string): Promise<void> {
       streamLoop: for await (const chunk of chatStream({
         model: req.model,
         messages: baseMessages,
-        signal: abort.signal
+        signal: abort.signal,
+        backendConfig: req.backendConfig
       })) {
         if (chunk.content) {
           if (firstToken) {
@@ -472,11 +472,27 @@ app.whenReady().then(async () => {
   })
   session.defaultSession.setPermissionCheckHandler(() => true)
 
-  ipcMain.handle('setup:start', async (_e, model: string) => {
-    await handleSetup(model)
+  ipcMain.handle('setup:start', async (_e, payload: any) => {
+    const model = typeof payload === 'string' ? payload : payload.model
+    const config = payload.config
+
+    if (config?.backend === 'ollama') {
+      send('setup:status', { stage: 'checking', message: 'Connecting to Ollama…' })
+      send('setup:status', { stage: 'ready', message: 'Ready to chat.' })
+    } else {
+      await handleSetup(model)
+    }
   })
 
-  ipcMain.handle('model:switch', async (_e, model: string) => {
+  ipcMain.handle('model:switch', async (_e, payload: any) => {
+    const model = typeof payload === 'string' ? payload : payload.model
+    const config = payload.config
+
+    if (config?.backend === 'ollama') {
+      send('setup:status', { stage: 'ready', message: 'Ready to chat.' })
+      return
+    }
+
     const label = AVAILABLE_MODELS.find((m) => m.name === model)?.label ?? model
     send('setup:status', {
       stage: 'downloading-model',
@@ -511,6 +527,16 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('models:list-local', async () => {
     return listLocalModels()
+  })
+
+  ipcMain.handle('ollama:models', async (_e, url: string) => {
+    try {
+      const res = await fetch(`${url}/api/tags`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return await res.json()
+    } catch (err: any) {
+      throw new Error(err.message)
+    }
   })
 
   ipcMain.handle('chat:send', async (_e, req: ChatRequest) => {

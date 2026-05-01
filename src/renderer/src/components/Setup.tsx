@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { AVAILABLE_MODELS, type SetupStatus } from '@shared/types'
 import gemmaLogoUrl from '../assets/gemma-logo.png'
 
@@ -5,7 +6,7 @@ interface Props {
   status: SetupStatus
   model: string
   onModelChange: (m: string) => void
-  onStart: (model: string) => void
+  onStart: (model: string, config?: { backend: 'mlx' | 'ollama'; ollamaUrl?: string }) => void
 }
 
 function formatBytes(n?: number): string {
@@ -90,65 +91,127 @@ function WelcomeScreen({
 }: {
   model: string
   onModelChange: (m: string) => void
-  onStart: (model: string) => void
+  onStart: (model: string, config?: { backend: 'mlx' | 'ollama'; ollamaUrl?: string }) => void
 }) {
-  const selected = AVAILABLE_MODELS.find((m) => m.name === model) ?? AVAILABLE_MODELS[1]
+  const [backend, setBackend] = React.useState<'mlx' | 'ollama'>('mlx')
+  const [ollamaUrl, setOllamaUrl] = React.useState('http://127.0.0.1:11434')
+  const [ollamaModels, setOllamaModels] = React.useState<any[]>([])
+  const [loadingModels, setLoadingModels] = React.useState(false)
+
+  const fetchOllamaModels = async () => {
+    setLoadingModels(true)
+    try {
+      // Use main process to bypass CORS
+      const data = await window.api.fetchOllamaModels(ollamaUrl)
+      if (data.models && data.models.length > 0) {
+        setOllamaModels(data.models)
+        onModelChange(data.models[0].name)
+      } else {
+        alert("No models found. Please run 'ollama run <model>' first.")
+      }
+    } catch (e) {
+      alert(`Cannot connect to Ollama: ${(e as Error).message}\nPlease ensure Ollama is running on this URL.`)
+    } finally {
+      setLoadingModels(false)
+    }
+  }
+
+  const selectedMlx = AVAILABLE_MODELS.find((m) => m.name === model) ?? AVAILABLE_MODELS[1]
+
   return (
     <div className="drag flex h-full w-full flex-col">
       <div className="h-9" />
       <div className="flex flex-1 items-center justify-center px-8">
-        <div className="no-drag w-full max-w-md">
-          <div className="anim-fade-up mb-8 text-center">
-            <GemmaLogo className="mx-auto mb-5 h-24 w-24" />
+        <div className="no-drag w-full max-w-xl">
+          <div className="anim-fade-up mb-6 text-center">
+            <GemmaLogo className="mx-auto mb-4 h-20 w-20" />
             <h1 className="text-[26px] font-semibold tracking-tight">Welcome to Gemma Chat</h1>
-            <p className="mt-2 text-[13.5px] leading-relaxed text-ink-400">
-              A local AI assistant, powered by Google's Gemma 4.
-              <br />
-              Runs 100% on your Mac. No account, no cloud.
-            </p>
           </div>
 
-          <div className="mb-3 text-[11px] font-medium uppercase tracking-wider text-ink-400">
-            Pick a model
+          <div className="mb-6 flex rounded-lg bg-white/5 p-1">
+            <button
+              onClick={() => setBackend('mlx')}
+              className={`flex-1 rounded-md py-1.5 text-sm font-medium transition ${backend === 'mlx' ? 'bg-white/10 text-white shadow' : 'text-ink-400 hover:text-white'}`}
+            >
+              Apple MLX (Local)
+            </button>
+            <button
+              onClick={() => setBackend('ollama')}
+              className={`flex-1 rounded-md py-1.5 text-sm font-medium transition ${backend === 'ollama' ? 'bg-white/10 text-white shadow' : 'text-ink-400 hover:text-white'}`}
+            >
+              Ollama (LAN)
+            </button>
           </div>
-          <div className="anim-stagger space-y-2">
-            {AVAILABLE_MODELS.map((m) => (
+
+          {backend === 'mlx' && (
+            <div className="anim-fade-up">
+              <div className="mb-3 text-[11px] font-medium uppercase tracking-wider text-ink-400">Pick a model</div>
+              <div className="space-y-2">
+                {AVAILABLE_MODELS.map((m) => (
+                  <button
+                    key={m.name}
+                    onClick={() => onModelChange(m.name)}
+                    className={`w-full rounded-xl border px-4 py-3 text-left transition ${model === m.name ? 'border-white/25 bg-white/[0.06]' : 'border-white/5 bg-white/[0.02]'}`}
+                  >
+                    <div className="font-medium">{m.label} <span className="float-right text-xs text-ink-400">{m.size}</span></div>
+                    <div className="mt-1 text-[12.5px] text-ink-400">{m.description}</div>
+                  </button>
+                ))}
+              </div>
               <button
-                key={m.name}
-                onClick={() => onModelChange(m.name)}
-                className={`anim-fade-up group relative w-full rounded-xl border px-4 py-3 text-left transition active:scale-[0.99] ${
-                  model === m.name
-                    ? 'border-white/25 bg-white/[0.06]'
-                    : 'border-white/5 bg-white/[0.02] hover:border-white/10 hover:bg-white/[0.04]'
-                }`}
+                onClick={() => onStart(selectedMlx.name, { backend: 'mlx' })}
+                className="mt-6 w-full rounded-xl bg-white py-3 text-sm font-medium text-ink-900 transition hover:bg-white/90"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{m.label}</span>
-                    {m.recommended && (
-                      <span className="rounded-full bg-white/10 px-2 py-[1px] text-[10px] font-medium uppercase tracking-wider text-ink-100">
-                        Recommended
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs tabular-nums text-ink-400">{m.size}</span>
-                </div>
-                <div className="mt-1 text-[12.5px] leading-snug text-ink-400">
-                  {m.description}
-                </div>
+                Download {selectedMlx.label} & Start
               </button>
-            ))}
-          </div>
+            </div>
+          )}
 
-          <button
-            onClick={() => onStart(selected.name)}
-            className="mt-6 w-full rounded-xl bg-white py-3 text-sm font-medium text-ink-900 transition hover:bg-white/90 active:scale-[0.99]"
-          >
-            Download {selected.label} &nbsp;·&nbsp; {selected.size}
-          </button>
-          <p className="mt-3 text-center text-[11px] text-ink-400">
-            We'll install MLX runtime if needed. Model weights are cached locally.
-          </p>
+          {backend === 'ollama' && (
+            <div className="anim-fade-up">
+              <div className="mb-3 text-[11px] font-medium uppercase tracking-wider text-ink-400">Ollama Server Address</div>
+              <div className="flex gap-2 mb-4">
+                <input 
+                  type="text" 
+                  value={ollamaUrl}
+                  onChange={(e) => setOllamaUrl(e.target.value)}
+                  className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-white/20"
+                />
+                <button 
+                  onClick={fetchOllamaModels}
+                  disabled={loadingModels}
+                  className="rounded-lg bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20"
+                >
+                  {loadingModels ? '...' : 'Fetch'}
+                </button>
+              </div>
+
+              {ollamaModels.length > 0 && (
+                <>
+                  <div className="mb-3 text-[11px] font-medium uppercase tracking-wider text-ink-400">Available Models</div>
+                  <div className="max-h-72 overflow-y-auto space-y-2 mb-4 pr-2">
+                    {ollamaModels.map((m) => (
+                      <button
+                        key={m.name}
+                        onClick={() => onModelChange(m.name)}
+                        className={`w-full rounded-xl border px-4 py-3 text-left transition ${model === m.name ? 'border-white/25 bg-white/[0.06]' : 'border-white/5 bg-white/[0.02]'}`}
+                      >
+                         <div className="font-medium">{m.name} <span className="float-right text-xs text-ink-400">{(m.size / 1024/1024/1024).toFixed(1)} GB</span></div>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <button
+                disabled={ollamaModels.length === 0}
+                onClick={() => onStart(model, { backend: 'ollama', ollamaUrl })}
+                className="mt-2 w-full rounded-xl bg-white py-3 text-sm font-medium text-ink-900 transition hover:bg-white/90 disabled:opacity-50"
+              >
+                Connect & Start
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

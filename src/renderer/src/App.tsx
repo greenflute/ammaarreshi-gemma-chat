@@ -5,9 +5,9 @@ import Chat from './components/Chat'
 
 type AppState =
   | { phase: 'boot' }
-  | { phase: 'setup'; status: SetupStatus; model: string }
-  | { phase: 'ready'; model: string }
-  | { phase: 'switching'; model: string; toModel: string; status: SetupStatus }
+  | { phase: 'setup'; status: SetupStatus; model: string; config?: any }
+  | { phase: 'ready'; model: string; config?: any }
+  | { phase: 'switching'; model: string; toModel: string; status: SetupStatus; config?: any }
 
 export default function App() {
   const [state, setState] = useState<AppState>({ phase: 'boot' })
@@ -25,14 +25,14 @@ export default function App() {
           if (status.stage === 'ready') {
             // If we were switching, the new model is now ready
             if (prev.phase === 'switching') {
-              return { phase: 'ready', model: prev.toModel }
+              return { phase: 'ready', model: prev.toModel, config: prev.config }
             }
-            return { phase: 'ready', model: prev.phase === 'setup' ? prev.model : DEFAULT_MODEL }
+            return { phase: 'ready', model: prev.phase === 'setup' ? prev.model : DEFAULT_MODEL, config: prev.phase === 'setup' ? prev.config : undefined }
           }
           if (status.stage === 'error') {
             // If switch failed, go back to the previous model
             if (prev.phase === 'switching') {
-              return { phase: 'ready', model: prev.model }
+              return { phase: 'ready', model: prev.model, config: prev.config }
             }
           }
           // If we're in switching phase, keep it as switching
@@ -40,7 +40,7 @@ export default function App() {
             return { ...prev, status }
           }
           const model = prev.phase === 'setup' ? prev.model : DEFAULT_MODEL
-          return { phase: 'setup', status, model }
+          return { phase: 'setup', status, model, config: prev.phase === 'setup' ? prev.config : undefined }
         })
       })
 
@@ -80,10 +80,11 @@ export default function App() {
         phase: 'switching',
         model: prev.model,
         toModel: newModel,
-        status: { stage: 'downloading-model', message: 'Switching model…' }
+        status: { stage: 'downloading-model', message: 'Switching model…' },
+        config: prev.config
       }
     })
-    window.api.switchModel(newModel)
+    window.api.switchModel(newModel, state.phase === 'ready' ? state.config : undefined)
   }
 
   if (state.phase === 'boot') {
@@ -99,13 +100,14 @@ export default function App() {
           onModelChange={(m) =>
             setState((s) => (s.phase === 'setup' ? { ...s, model: m } : s))
           }
-          onStart={(model) => {
+          onStart={(model, config) => {
             setState({
               phase: 'setup',
               status: { stage: 'checking', message: 'Checking system…' },
-              model
+              model,
+              config
             })
-            window.api.startSetup(model)
+            window.api.startSetup(model, config)
           }}
         />
       </div>
@@ -115,7 +117,7 @@ export default function App() {
   if (state.phase === 'switching') {
     return (
       <div key="switching" className="anim-fade-in h-full w-full">
-        <Chat model={state.model} onSwitchModel={handleSwitchModel} />
+        <Chat model={state.model} config={state.config} onSwitchModel={handleSwitchModel} />
         <SwitchingOverlay status={state.status} />
       </div>
     )
@@ -123,7 +125,7 @@ export default function App() {
 
   return (
     <div key="chat" className="anim-fade-scale h-full w-full">
-      <Chat model={state.model} onSwitchModel={handleSwitchModel} />
+      <Chat model={state.model} config={state.config} onSwitchModel={handleSwitchModel} />
     </div>
   )
 }
