@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "description": "Local AI chat on your Mac, powered by Gemma 3",
   "main": "./out/main/index.js",
-  "author": "Ammaar",
+  "author": {
+    "name": "Ammaar",
+    "email": "ammaar@example.com"
+  },
   "license": "MIT",
   "type": "module",
   "scripts": {
