@@ -20,45 +20,55 @@ export default function App() {
     })
     let unsub: (() => void) | undefined
     ;(async () => {
+      const { hasMLX, config: savedConfig } = await window.api.checkMLX()
+
       unsub = window.api.onSetupStatus((status) => {
         setState((prev) => {
           if (status.stage === 'ready') {
-            // If we were switching, the new model is now ready
-            if (prev.phase === 'switching') {
-              return { phase: 'ready', model: prev.toModel, config: prev.config }
-            }
-            return { phase: 'ready', model: prev.phase === 'setup' ? prev.model : DEFAULT_MODEL, config: prev.phase === 'setup' ? prev.config : undefined }
+            const model = status.model || (prev.phase === 'switching' ? prev.toModel : (prev.phase === 'setup' ? prev.model : DEFAULT_MODEL))
+            const config = status.config || (prev.phase === 'switching' ? prev.config : (prev.phase === 'setup' ? prev.config : undefined))
+            return { phase: 'ready', model, config }
           }
+
           if (status.stage === 'error') {
-            // If switch failed, go back to the previous model
             if (prev.phase === 'switching') {
               return { phase: 'ready', model: prev.model, config: prev.config }
             }
           }
-          // If we're in switching phase, keep it as switching
+
           if (prev.phase === 'switching') {
             return { ...prev, status }
           }
-          const model = prev.phase === 'setup' ? prev.model : DEFAULT_MODEL
-          return { phase: 'setup', status, model, config: prev.phase === 'setup' ? prev.config : undefined }
+
+          const model = status.model || (prev.phase === 'setup' ? prev.model : DEFAULT_MODEL)
+          const config = status.config || (prev.phase === 'setup' ? prev.config : undefined)
+          return { phase: 'setup', status, model, config }
         })
       })
+
+      if (savedConfig?.setupComplete) {
+        setState({
+          phase: 'setup',
+          status: { stage: 'checking', message: 'Resuming…' },
+          model: savedConfig.model,
+          config: { backend: savedConfig.backend, ollamaUrl: savedConfig.ollamaUrl }
+        })
+        window.api.startSetup(savedConfig.model, { backend: savedConfig.backend, ollamaUrl: savedConfig.ollamaUrl })
+        return
+      }
 
       const local = await window.api.listLocalModels()
       const hasDefault = local.some(
         (m) => m === DEFAULT_MODEL || m.startsWith(DEFAULT_MODEL + ':')
       )
-      if (hasDefault) {
-        const { hasMLX } = await window.api.checkMLX()
-        if (hasMLX) {
-          setState({
-            phase: 'setup',
-            status: { stage: 'starting-mlx', message: 'Starting model runtime…' },
-            model: DEFAULT_MODEL
-          })
-          window.api.startSetup(DEFAULT_MODEL)
-          return
-        }
+      if (hasDefault && hasMLX) {
+        setState({
+          phase: 'setup',
+          status: { stage: 'starting-mlx', message: 'Starting model runtime…' },
+          model: DEFAULT_MODEL
+        })
+        window.api.startSetup(DEFAULT_MODEL)
+        return
       }
       setState({
         phase: 'setup',
@@ -87,6 +97,15 @@ export default function App() {
     window.api.switchModel(newModel, state.phase === 'ready' ? state.config : undefined)
   }
 
+  function handleEnterSetup() {
+    setState({
+      phase: 'setup',
+      status: { stage: 'checking', message: 'Welcome' },
+      model: state.model,
+      config: state.config
+    })
+  }
+
   if (state.phase === 'boot') {
     return <BootSplash />
   }
@@ -97,6 +116,7 @@ export default function App() {
         <Setup
           status={state.status}
           model={state.model}
+          config={state.config}
           onModelChange={(m) =>
             setState((s) => (s.phase === 'setup' ? { ...s, model: m } : s))
           }
@@ -117,7 +137,7 @@ export default function App() {
   if (state.phase === 'switching') {
     return (
       <div key="switching" className="anim-fade-in h-full w-full">
-        <Chat model={state.model} config={state.config} onSwitchModel={handleSwitchModel} />
+        <Chat model={state.model} config={state.config} onSwitchModel={handleSwitchModel} onEnterSetup={handleEnterSetup} />
         <SwitchingOverlay status={state.status} />
       </div>
     )
@@ -125,7 +145,7 @@ export default function App() {
 
   return (
     <div key="chat" className="anim-fade-scale h-full w-full">
-      <Chat model={state.model} config={state.config} onSwitchModel={handleSwitchModel} />
+      <Chat model={state.model} config={state.config} onSwitchModel={handleSwitchModel} onEnterSetup={handleEnterSetup} />
     </div>
   )
 }

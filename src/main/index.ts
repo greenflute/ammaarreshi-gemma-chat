@@ -31,7 +31,8 @@ import {
   workspaceDir,
   wsWriteFile
 } from './workspace'
-import type { ChatRequest, StreamChunk, ToolCall } from '../shared/types'
+import { loadConfig, saveConfig } from './config'
+import type { ChatRequest, StreamChunk, ToolCall, AppConfig } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -124,17 +125,18 @@ async function ensureMLXRunning(model: string): Promise<string> {
   return pythonToUse
 }
 
-async function handleSetup(model: string): Promise<void> {
+async function handleSetup(model: string): Promise<boolean> {
   try {
     send('setup:status', { stage: 'checking', message: 'Checking system…' })
     await ensureMLXRunning(model)
-    send('setup:status', { stage: 'ready', message: 'Ready to chat.' })
+    return true
   } catch (e) {
     send('setup:status', {
       stage: 'error',
       message: 'Setup failed',
       error: (e as Error).message
     })
+    return false
   }
 }
 
@@ -451,6 +453,8 @@ app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.ammaar.gemmachat')
   nativeTheme.themeSource = 'dark'
 
+  let appConfig = loadConfig()
+
   // Set dock icon (macOS) — ensures the Gemma icon shows in dev mode
   if (process.platform === 'darwin' && app.dock) {
     const dockIcon = nativeImage.createFromPath(join(__dirname, '../../build/icon.png'))
@@ -476,11 +480,24 @@ app.whenReady().then(async () => {
     const model = typeof payload === 'string' ? payload : payload.model
     const config = payload.config
 
-    if (config?.backend === 'ollama') {
+    const backend = config?.backend || 'mlx'
+    if (backend === 'ollama') {
+      appConfig.model = model
+      appConfig.backend = 'ollama'
+      appConfig.ollamaUrl = config?.ollamaUrl
+      appConfig.setupComplete = true
+      saveConfig(appConfig)
       send('setup:status', { stage: 'checking', message: 'Connecting to Ollama…' })
-      send('setup:status', { stage: 'ready', message: 'Ready to chat.' })
+      send('setup:status', { stage: 'ready', message: 'Ready to chat.', model, config: { backend: 'ollama', ollamaUrl: config?.ollamaUrl } })
     } else {
-      await handleSetup(model)
+      const ok = await handleSetup(model)
+      if (ok) {
+        appConfig.model = model
+        appConfig.backend = 'mlx'
+        appConfig.setupComplete = true
+        saveConfig(appConfig)
+        send('setup:status', { stage: 'ready', message: 'Ready to chat.', model, config: { backend: 'mlx' } })
+      }
     }
   })
 
@@ -489,7 +506,11 @@ app.whenReady().then(async () => {
     const config = payload.config
 
     if (config?.backend === 'ollama') {
-      send('setup:status', { stage: 'ready', message: 'Ready to chat.' })
+      appConfig.model = model
+      appConfig.backend = 'ollama'
+      if (config.ollamaUrl) appConfig.ollamaUrl = config.ollamaUrl
+      saveConfig(appConfig)
+      send('setup:status', { stage: 'ready', message: 'Ready to chat.', model, config: { backend: 'ollama', ollamaUrl: appConfig.ollamaUrl } })
       return
     }
 
@@ -510,7 +531,12 @@ app.whenReady().then(async () => {
           progress: p.progress
         })
       })
-      send('setup:status', { stage: 'ready', message: 'Ready to chat.' })
+      
+      appConfig.model = model
+      appConfig.backend = 'mlx'
+      saveConfig(appConfig)
+
+      send('setup:status', { stage: 'ready', message: 'Ready to chat.', model, config: { backend: 'mlx' } })
     } catch (e) {
       send('setup:status', {
         stage: 'error',
@@ -522,7 +548,21 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('setup:status', async () => {
     const mlx = locateMLX()
-    return { hasMLX: !!(mlx && mlx.installed) }
+    return {
+      hasMLX: !!(mlx && mlx.installed),
+      config: appConfig
+    }
+  })
+
+  ipcMain.handle('setup:reset', async () => {
+    await stopServer()
+    appConfig = {
+      model: 'mlx-community/gemma-4-e4b-it-4bit',
+      backend: 'mlx',
+      setupComplete: false
+    }
+    saveConfig(appConfig)
+    return { config: appConfig }
   })
 
   ipcMain.handle('models:list-local', async () => {

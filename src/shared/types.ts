@@ -13,6 +13,8 @@ export interface SetupStatus {
   bytesDone?: number
   bytesTotal?: number
   error?: string
+  model?: string
+  config?: any
 }
 
 export interface ToolCall {
@@ -123,6 +125,13 @@ export const AVAILABLE_MODELS: ModelInfo[] = [
     description: 'Frontier dense model. Best quality. 32GB+ RAM recommended.'
   }
 ]
+
+export interface AppConfig {
+  model: string
+  backend: 'mlx' | 'ollama'
+  ollamaUrl?: string
+  setupComplete: boolean
+}
 
 export const DEFAULT_MODEL = 'mlx-community/gemma-4-e4b-it-4bit'
 

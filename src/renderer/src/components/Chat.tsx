@@ -10,6 +10,7 @@ interface Props {
   model: string
   config?: any
   onSwitchModel: (model: string) => void
+  onEnterSetup: () => void
 }
 
 interface Conversation {
@@ -57,7 +58,7 @@ function newId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 }
 
-export default function Chat({ model, config, onSwitchModel }: Props) {
+export default function Chat({ model, config, onSwitchModel, onEnterSetup }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => {
     const loaded = loadConversations()
     return loaded.length ? loaded : [newConversation()]
@@ -248,6 +249,7 @@ export default function Chat({ model, config, onSwitchModel }: Props) {
             onToggleMode={toggleMode}
             onToggleCanvas={toggleCanvas}
             onSwitchModel={onSwitchModel}
+            onEnterSetup={onEnterSetup}
           />
           <MessageList
             messages={activeConversation.messages}
@@ -342,7 +344,8 @@ function Header({
   config,
   onToggleMode,
   onToggleCanvas,
-  onSwitchModel
+  onSwitchModel,
+  onEnterSetup
 }: {
   model: string
   mode: AgentMode
@@ -351,6 +354,7 @@ function Header({
   onToggleMode: () => void
   onToggleCanvas: () => void
   onSwitchModel: (model: string) => void
+  onEnterSetup: () => void
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
@@ -363,6 +367,21 @@ function Header({
       }).catch(console.error)
     }
   }, [config])
+
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshOllamaModels = async () => {
+    if (config?.backend === 'ollama' && config?.ollamaUrl) {
+      setRefreshing(true)
+      try {
+        const data = await window.api.fetchOllamaModels(config.ollamaUrl)
+        if (data?.models) setOllamaModels(data.models)
+      } catch (err) {
+        console.error('Failed to refresh Ollama models:', err)
+      } finally {
+        setRefreshing(false)
+      }
+    }
+  }
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -416,8 +435,25 @@ function Header({
           </button>
           {pickerOpen && (
             <div className="anim-fade-scale absolute right-0 top-full z-50 mt-1 w-64 max-h-96 overflow-y-auto rounded-xl border border-white/10 bg-[#1a1a1a] p-1.5 shadow-2xl backdrop-blur-xl">
-              <div className="mb-1 px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-ink-400">
-                Switch model
+              <div className="mb-1 flex items-center justify-between px-2 py-1">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-ink-400">
+                  Switch model
+                </span>
+                {isOllama && (
+                  <button 
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      refreshOllamaModels()
+                    }}
+                    className="rounded p-0.5 text-ink-400 hover:bg-white/10 hover:text-white transition disabled:opacity-50"
+                    title="Refresh model list"
+                    disabled={refreshing}
+                  >
+                    <svg viewBox="0 0 16 16" className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.5">
+                      <path d="M13.5 8a5.5 5.5 0 11-1.6-3.9M13.5 4.5V8H10" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                )}
               </div>
               {displayModels.map((m) => (
                 <button
@@ -450,6 +486,21 @@ function Header({
                   )}
                 </button>
               ))}
+              <div className="mt-1 border-t border-white/10 pt-1">
+                <button
+                  onClick={() => {
+                    setPickerOpen(false)
+                    onEnterSetup()
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-400 transition-all duration-150 hover:bg-white/[0.04] hover:text-white"
+                >
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <path d="M8 11.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z" />
+                    <path d="M14.5 8c0-.3-.2-.6-.5-.7l-1.3-.2a5 5 0 00-.5-1.2l.8-1.1c.2-.2.2-.5 0-.7l-1-1c-.2-.2-.5-.2-.7 0l-1.1.8a5 5 0 00-1.2-.5l-.2-1.3A.8.8 0 008 1.5h-1a.8.8 0 00-.7.6l-.2 1.3a5 5 0 00-1.2.5l-1.1-.8c-.2-.2-.5-.2-.7 0l-1 1c-.2-.2-.2-.5 0-.7l.8 1.1a5 5 0 00-.5 1.2l-1.3.2A.8.8 0 001.5 8v1c0 .3.2.6.5.7l1.3.2a5 5 0 00.5 1.2l-.8 1.1c-.2.2-.2.5 0 .7l1 1c.2.2.5.2.7 0l1.1-.8a5 5 0 001.2.5l.2 1.3c.1.4.4.6.7.6h1c.3 0 .6-.2.7-.6l.2-1.3a5 5 0 001.2-.5l1.1.8c.2.2.5.2.7 0l1-1c.2-.2.2-.5 0-.7l-.8-1.1a5 5 0 00.5-1.2l1.3-.2c.4-.1.6-.4.6-.7V8z" />
+                  </svg>
+                  Setup...
+                </button>
+              </div>
             </div>
           )}
         </div>

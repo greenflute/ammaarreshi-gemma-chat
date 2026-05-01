@@ -5,6 +5,7 @@ import gemmaLogoUrl from '../assets/gemma-logo.png'
 interface Props {
   status: SetupStatus
   model: string
+  config?: any
   onModelChange: (m: string) => void
   onStart: (model: string, config?: { backend: 'mlx' | 'ollama'; ollamaUrl?: string }) => void
 }
@@ -21,7 +22,7 @@ function formatBytes(n?: number): string {
   return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${u[i]}`
 }
 
-export default function Setup({ status, model, onModelChange, onStart }: Props) {
+export default function Setup({ status, model, config, onModelChange, onStart }: Props) {
   const isWorking =
     status.stage === 'checking' ||
     status.stage === 'installing-mlx' ||
@@ -29,7 +30,7 @@ export default function Setup({ status, model, onModelChange, onStart }: Props) 
     status.stage === 'downloading-model'
 
   if (status.stage === 'checking' && status.message === 'Welcome') {
-    return <WelcomeScreen model={model} onModelChange={onModelChange} onStart={onStart} />
+    return <WelcomeScreen model={model} config={config} onModelChange={onModelChange} onStart={onStart} />
   }
 
   return (
@@ -86,17 +87,25 @@ export default function Setup({ status, model, onModelChange, onStart }: Props) 
 
 function WelcomeScreen({
   model,
+  config,
   onModelChange,
   onStart
 }: {
   model: string
+  config?: any
   onModelChange: (m: string) => void
   onStart: (model: string, config?: { backend: 'mlx' | 'ollama'; ollamaUrl?: string }) => void
 }) {
-  const [backend, setBackend] = React.useState<'mlx' | 'ollama'>('mlx')
-  const [ollamaUrl, setOllamaUrl] = React.useState('http://127.0.0.1:11434')
-  const [ollamaModels, setOllamaModels] = React.useState<any[]>([])
+  const [backend, setBackend] = React.useState<'mlx' | 'ollama'>(config?.backend || 'mlx')
+  const [ollamaUrl, setOllamaUrl] = React.useState(config?.ollamaUrl || 'http://127.0.0.1:11434')
+  const [ollamaModels, setOllamaModels] = React.useState<any[]>(config?.backend === 'ollama' ? [{ name: model, size: 0 }] : [])
   const [loadingModels, setLoadingModels] = React.useState(false)
+
+  React.useEffect(() => {
+    if (backend === 'ollama' && config?.backend === 'ollama' && ollamaModels.length <= 1) {
+      fetchOllamaModels()
+    }
+  }, [])
 
   const fetchOllamaModels = async () => {
     setLoadingModels(true)
@@ -105,7 +114,11 @@ function WelcomeScreen({
       const data = await window.api.fetchOllamaModels(ollamaUrl)
       if (data.models && data.models.length > 0) {
         setOllamaModels(data.models)
-        onModelChange(data.models[0].name)
+        // Only change the selected model if the current one isn't in the new list
+        const exists = data.models.some(m => m.name === model)
+        if (!exists) {
+          onModelChange(data.models[0].name)
+        }
       } else {
         alert("No models found. Please run 'ollama run <model>' first.")
       }

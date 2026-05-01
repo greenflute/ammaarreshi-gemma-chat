@@ -12,7 +12,9 @@ const api = {
 
   switchModel: (model: string, config?: any): Promise<void> => ipcRenderer.invoke('model:switch', { model, config }),
 
-  checkMLX: (): Promise<{ hasMLX: boolean }> => ipcRenderer.invoke('setup:status'),
+  checkMLX: (): Promise<{ hasMLX: boolean; config: any }> => ipcRenderer.invoke('setup:status'),
+
+  resetSetup: (): Promise<void> => ipcRenderer.invoke('setup:reset'),
 
   onSetupStatus: (cb: (s: SetupStatus) => void): (() => void) => {
     const listener = (_: IpcRendererEvent, s: SetupStatus): void => cb(s)
